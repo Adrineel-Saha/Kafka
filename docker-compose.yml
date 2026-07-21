@@ -1,0 +1,39 @@
+services:
+  kafka:
+    image: apache/kafka:3.9.0
+    container_name: kafka
+    # Single shared broker for the whole system. ProductService & UserService
+    # publish here; OrderService consumes from here. All services reach it at
+    # kafka:9092 over the shared microservices-net network.
+    # Bring this up FIRST, before any service compose.
+    environment:
+      # --- KRaft (no Zookeeper): this single node is both broker and controller ---
+      - KAFKA_NODE_ID=1
+      - KAFKA_PROCESS_ROLES=broker,controller
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@kafka:9093
+      # --- Listeners (internal only; no host-facing EXTERNAL listener) ---
+      - KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_INTER_BROKER_LISTENER_NAME=PLAINTEXT
+      # Allow topic auto-creation on first produce/consume (matches app behaviour)
+      - KAFKA_AUTO_CREATE_TOPICS_ENABLE=true
+      # Persist KRaft data here (official image defaults to /tmp; override for the volume)
+      - KAFKA_LOG_DIRS=/var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    networks:
+      - microservices-net
+
+volumes:
+  kafka-data:
+
+networks:
+  microservices-net:
+    external: true
